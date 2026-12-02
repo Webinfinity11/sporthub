@@ -2102,8 +2102,8 @@ ul {
 .co-pay-list .co-pay-logo { width: 26px; height: 24px; }
 .co-pay-option input:checked + .co-pay-card .co-pay-icon { background: #e8f1ff; }
 /* BOG part-by-part: the bank's purple "ნაწილ-ნაწილ" tile */
-.co-pay-list .co-pay-icon.co-pay-icon-wide, .co-pay-option input:checked + .co-pay-card .co-pay-icon.co-pay-icon-wide { width: 78px; background: #6b4d9e; overflow: hidden; }
-.co-pay-list .co-pay-icon-wide .co-pay-logo { width: 100%; height: 100%; object-fit: cover; }
+.co-pay-list .co-pay-icon.co-pay-icon-wide, .co-pay-option input:checked + .co-pay-card .co-pay-icon.co-pay-icon-wide { background: #6b4d9e; overflow: hidden; }
+.co-pay-list .co-pay-icon-wide .co-pay-logo { width: 100%; height: 100%; object-fit: contain; }
 .co-pay-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .co-pay-list .co-pay-card strong { font-size: 14px; }
 .co-pay-list .co-pay-card small { font-size: 12px; line-height: 16px; }
