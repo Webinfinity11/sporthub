@@ -275,26 +275,7 @@ export default function CheckoutView({
     });
   };
 
-  // part-by-part is offered only while the bank's calculator really returns part-by-part ("ZERO") plans for this
-  // merchant; if the bank has not enabled it (or the check fails) the option is hidden instead of being a dead button
-  const [bnplOffered, setBnplOffered] = useState(false);
-  const cartSum = cart.reduce((s, l) => s + l.total, 0);
-  useEffect(() => {
-    if (!cardEnabled || !bogClientId || cartSum <= 0) return setBnplOffered(false);
-    const ctrl = new AbortController();
-    fetch("https://api.bog.ge/payments/v1/ecommerce/installment/calculate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amount: Math.round(cartSum * 100) / 100, client_id: bogClientId }),
-      signal: ctrl.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: { discounts?: { discount_code: string }[] } | null) => setBnplOffered(!!j?.discounts?.some((d) => d.discount_code === "ZERO")))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [cardEnabled, cartSum]);
-
-  const enabled: Record<string, boolean> = { card: cardEnabled, bogloan: cardEnabled, bogbnpl: cardEnabled && bnplOffered, credo: credoEnabled, installment: installmentEnabled, split: splitEnabled };
+  const enabled: Record<string, boolean> = { card: cardEnabled, bogloan: cardEnabled, bogbnpl: cardEnabled, credo: credoEnabled, installment: installmentEnabled, split: splitEnabled };
   const methods = paymentMethods.filter((m) => enabled[m.id] ?? true);
 
   // BOG installment and part-by-part: the form is sent only after the buyer picks a term in the bank's calculator
