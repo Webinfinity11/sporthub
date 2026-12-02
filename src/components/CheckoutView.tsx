@@ -275,7 +275,26 @@ export default function CheckoutView({
     });
   };
 
-  const enabled: Record<string, boolean> = { card: cardEnabled, bogloan: cardEnabled, bogbnpl: cardEnabled, credo: credoEnabled, installment: installmentEnabled, split: splitEnabled };
+  // part-by-part is offered only while the bank's calculator really returns part-by-part ("ZERO") plans for this
+  // merchant; if the bank has not enabled it (or the check fails) the option is hidden instead of being a dead button
+  const [bnplOffered, setBnplOffered] = useState(false);
+  const cartSum = cart.reduce((s, l) => s + l.total, 0);
+  useEffect(() => {
+    if (!cardEnabled || !bogClientId || cartSum <= 0) return setBnplOffered(false);
+    const ctrl = new AbortController();
+    fetch("https://api.bog.ge/payments/v1/ecommerce/installment/calculate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount: Math.round(cartSum * 100) / 100, client_id: bogClientId }),
+      signal: ctrl.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { discounts?: { discount_code: string }[] } | null) => setBnplOffered(!!j?.discounts?.some((d) => d.discount_code === "ZERO")))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [cardEnabled, cartSum]);
+
+  const enabled: Record<string, boolean> = { card: cardEnabled, bogloan: cardEnabled, bogbnpl: cardEnabled && bnplOffered, credo: credoEnabled, installment: installmentEnabled, split: splitEnabled };
   const methods = paymentMethods.filter((m) => enabled[m.id] ?? true);
 
   // BOG installment and part-by-part: the form is sent only after the buyer picks a term in the bank's calculator
@@ -302,6 +321,10 @@ export default function CheckoutView({
     }
     const subtotal = cart.reduce((s, l) => s + l.total, 0);
     const discount = promo ? promoDiscount(subtotal, promo.percent) : 0;
+    // safety net: if the bank's window does not appear (no plans for this amount), tell the buyer instead of doing nothing
+    setTimeout(() => {
+      if (!document.querySelector(".bog-smart-modal")) setLoanError("ამ მეთოდით გადახდა ახლა მიუწვდომელია. აირჩიეთ სხვა მეთოდი.");
+    }, 4000);
     window.BOG.Calculator.open({
       amount: Math.round((subtotal - discount + deliveryCost(items, zone)) * 100) / 100,
       bnpl: method === "bogbnpl",
@@ -464,8 +487,10 @@ export default function CheckoutView({
                     <label key={m.id} className="co-pay-option">
                       <input type="radio" name="payment" value={m.id} defaultChecked={typed.payment ? typed.payment === m.id : i === 0} />
                       <span className="co-pay-card">
-                        <span className="co-pay-icon" aria-hidden>
-                          {isBogPayment(m.id) ? (
+                        <span className={m.id === "bogbnpl" ? "co-pay-icon co-pay-icon-wide" : "co-pay-icon"} aria-hidden>
+                          {m.id === "bogbnpl" ? (
+                            <img src="/brand/nacilnacil.png" alt="" width={72} height={35} className="co-pay-logo" />
+                          ) : isBogPayment(m.id) ? (
                             <img src="/brand/bog-lion.png" alt="" width={29} height={24} className="co-pay-logo" />
                           ) : m.id === "credo" ? (
                             <img src="/brand/credo.png" alt="" width={26} height={26} className="co-pay-logo" />
