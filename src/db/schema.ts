@@ -135,6 +135,8 @@ export const orders = pgTable("orders", {
   flittOrderId: text("flitt_order_id"),
   /** TBC installment application session */
   tbcSessionId: text("tbc_session_id"),
+  /** buyer's personal number as the bank reports it (Credo installments only), for talking to the bank */
+  personalNumber: text("personal_number"),
   /** last status text from the bank, shown in the admin */
   paymentDetail: text("payment_detail").notNull().default(""),
   paidAt: timestamp("paid_at", { withTimezone: true }),

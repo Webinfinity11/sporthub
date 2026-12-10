@@ -54,12 +54,14 @@ const STATUSES: Record<number, string> = {
 };
 
 /** Current status of an application; null while the bank has no record of it. */
-export async function getCredoStatus(orderCode: string): Promise<{ statusId: number; description: string } | null> {
+export async function getCredoStatus(
+  orderCode: string,
+): Promise<{ statusId: number; description: string; personalNumber: string | null } | null> {
   const query = new URLSearchParams({ merchantId: merchantId ?? "", orderCode, hash: md5(`${merchantId}${orderCode}${secret}`) });
   const res = await fetch(`${BASE}/widget/api.php?${query}`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
   const text = await res.text();
-  // the answer also carries the buyer's personal data ("info"), which we neither store nor log
-  let body: { status?: number; message?: string; data?: unknown };
+  // the answer also carries the buyer's data ("info"): we keep only the personal number, nothing is logged
+  let body: { status?: number; message?: string; data?: unknown; info?: { PersonalNumber?: unknown } };
   try {
     body = JSON.parse(text);
   } catch {
@@ -68,7 +70,8 @@ export async function getCredoStatus(orderCode: string): Promise<{ statusId: num
   if (body.status === 404) return null;
   const statusId = Number(body.data);
   if (body.status !== 200 || !Number.isInteger(statusId)) throw new Error(`Credo status failed: ${body.status} ${body.message}`);
-  return { statusId, description: STATUSES[statusId] ?? "" };
+  const pn = String(body.info?.PersonalNumber ?? "").trim();
+  return { statusId, description: STATUSES[statusId] ?? "", personalNumber: /^\d{11}$/.test(pn) ? pn : null };
 }
 
 /** Our payment state: 12 = signed (the shop ships), 5 = money transferred; 6, 7 = declined or cancelled. */

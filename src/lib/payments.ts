@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db, orderItems, orders } from "@/db";
 import { credoEnabled, credoStateOf, getCredoStatus } from "./credo";
 import { bogEnabled, getBogReceipt, paymentStateOf } from "./bog";
@@ -115,10 +115,18 @@ export async function syncCredo(orderId: number) {
   if (!st) return null;
   const state = credoStateOf(st.statusId);
   const detail = `${st.statusId}: ${st.description}`;
+  const pn = st.personalNumber;
   await db
     .update(orders)
-    .set({ paymentStatus: state, paymentDetail: detail, ...(state === "paid" && o.state !== "paid" ? { paidAt: new Date() } : {}), updatedAt: new Date() })
-    .where(and(eq(orders.id, orderId), ne(orders.paymentDetail, detail)));
+    .set({
+      paymentStatus: state,
+      paymentDetail: detail,
+      ...(pn ? { personalNumber: pn } : {}),
+      ...(state === "paid" && o.state !== "paid" ? { paidAt: new Date() } : {}),
+      updatedAt: new Date(),
+    })
+    // also when only the personal number is new (the bank fills it once the buyer completes the application)
+    .where(and(eq(orders.id, orderId), or(ne(orders.paymentDetail, detail), pn ? isNull(orders.personalNumber) : undefined)));
   return state;
 }
 

@@ -102,6 +102,12 @@ export default async function OrderPage({ params }: PageProps<"/admin/orders/[id
                   <a href={`tel:+995${order.phone.replace(/\D/g, "")}`}>{fmtPhone(order.phone)}</a>
                 </dd>
               </div>
+              {order.personalNumber && (
+                <div>
+                  <dt>პირადი ნომერი</dt>
+                  <dd className="adm-mono">{order.personalNumber}</dd>
+                </div>
+              )}
               {order.email && (
                 <div>
                   <dt>ელ-ფოსტა</dt>

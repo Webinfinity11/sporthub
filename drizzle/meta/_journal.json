@@ -71,6 +71,13 @@
       "when": 1795101396032,
       "tag": "0009_flitt_split",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796886182958,
+      "tag": "0010_credo_personal_number",
+      "breakpoints": true
     }
   ]
 }
