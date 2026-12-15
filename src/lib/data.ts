@@ -167,6 +167,20 @@ export const paymentMethods = [
 
 export type PaymentMethod = (typeof paymentMethods)[number]["id"];
 
+/** Contact and address problems of the checkout form by field; used by the form and again by the server. */
+export function contactErrors(v: { name: string; phone: string; zone: string; email: string; address: string }) {
+  const e: Record<string, string> = {};
+  if (v.name.trim().length < 2) e.name = "მიუთითეთ სახელი და გვარი";
+  if (!/^(\+?995)?5\d{8}$/.test(v.phone.replace(/[\s-]/g, ""))) e.phone = "მიუთითეთ სწორი მობილურის ნომერი (5XX XXX XXX)";
+  if (!isDeliveryZone(v.zone)) e.zone = "აირჩიეთ მიწოდების ზონა";
+  if (v.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim())) e.email = "ელ-ფოსტა არასწორია";
+  if (v.address.trim().length < 5) e.address = "მიუთითეთ მისამართი";
+  return e;
+}
+
+/** smallest amount the Bank of Georgia calculator accepts (below it the bank answers 400) */
+export const BOG_LOAN_MIN = 45;
+
 /** methods paid through Bank of Georgia (orders.bog_order_id) */
 export const isBogPayment = (id: string) => id === "card" || id === "bogloan" || id === "bogbnpl";
 /** methods that wait for a bank's answer (orders.payment_status) */

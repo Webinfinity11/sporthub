@@ -22,7 +22,7 @@ import {
 } from "react-icons/fa";
 import { useStore } from "./Store";
 import { checkPromo, placeOrder, type OrderState } from "@/app/(shop)/checkout/actions";
-import { deliveryCost, deliveryZones, formatPrice, isBogPayment, paymentMethods, promoDiscount, shipText, telHref, zoneLabel, type DeliveryZone, type PaymentMethod } from "@/lib/data";
+import { BOG_LOAN_MIN, contactErrors, deliveryCost, deliveryZones, formatPrice, isBogPayment, paymentMethods, promoDiscount, shipText, telHref, zoneLabel, type DeliveryZone, type PaymentMethod } from "@/lib/data";
 import { useSiteSettings } from "./SiteSettings";
 
 const payIcons: Record<PaymentMethod, React.ComponentType> = {
@@ -98,8 +98,11 @@ type BogCalculator = {
   open: (o: {
     amount: number;
     bnpl?: boolean;
+    onError?: (e: unknown) => void;
     onRequest: (selected: { month: number; discount_code: string }, success: (orderId: string) => void, close: () => void) => boolean;
   }) => void;
+  /** removes the calculator window (the third onRequest argument closes only the bank's popup, not this window) */
+  close: () => void;
 };
 declare global {
   interface Window {
@@ -255,7 +258,9 @@ export default function CheckoutView({
   const { cart, clearCart } = useStore();
   const items = cart.map((l) => l.product);
   const [state, action, pending] = useActionState<OrderState, FormData>(placeOrder, { status: "idle" });
-  const errors = state.status === "error" ? state.fields : {};
+  // problems found in the browser before the bank's calculator opens; null: show the server's answer
+  const [formErrors, setFormErrors] = useState<Record<string, string> | null>(null);
+  const errors: Record<string, string> = formErrors ?? (state.status === "error" ? state.fields : {});
   // typed values come back with an error, so the reset form keeps them
   const typed: Record<string, string> = state.status === "error" ? state.values : {};
   const [promo, setPromo] = useState<Promo>(null);
@@ -290,27 +295,37 @@ export default function CheckoutView({
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     const form = e.currentTarget;
     setLoanError("");
-    const method = new FormData(form).get("payment");
+    setFormErrors(null);
+    const data = new FormData(form);
+    const method = data.get("payment");
     if (method !== "bogloan" && method !== "bogbnpl") return;
     // second pass, started by the calculator: the term is filled in
     if (loanMonth.current?.value) return;
     e.preventDefault();
-    if (!zone) return setLoanError("ჯერ აირჩიეთ მიწოდების ზონა");
+    // everything else must be right first: the calculator covers the form, so its errors would not be seen
+    const get = (k: string) => String(data.get(k) ?? "");
+    const problems = contactErrors({ name: get("name"), phone: get("phone"), zone: zone ?? "", email: get("email"), address: get("address") });
+    if (!zone || Object.keys(problems).length > 0) {
+      setFormErrors(problems);
+      requestAnimationFrame(() => form.querySelector(".has-error")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      return;
+    }
     if (!window.BOG) {
       loadBogSdk(bogClientId);
       return setLoanError("ბანკის კალკულატორი იტვირთება, სცადეთ რამდენიმე წამში");
     }
     const subtotal = cart.reduce((s, l) => s + l.total, 0);
     const discount = promo ? promoDiscount(subtotal, promo.percent) : 0;
-    // safety net: if the bank's window does not appear (no plans for this amount), tell the buyer instead of doing nothing
-    setTimeout(() => {
-      if (!document.querySelector(".bog-smart-modal")) setLoanError("ამ მეთოდით გადახდა ახლა მიუწვდომელია. აირჩიეთ სხვა მეთოდი.");
-    }, 4000);
-    window.BOG.Calculator.open({
-      amount: Math.round((subtotal - discount + deliveryCost(items, zone)) * 100) / 100,
+    const amount = Math.round((subtotal - discount + deliveryCost(items, zone)) * 100) / 100;
+    if (amount < BOG_LOAN_MIN) return setLoanError(`ეს მეთოდი მოქმედებს ${BOG_LOAN_MIN} ₾-დან. აირჩიეთ სხვა მეთოდი.`);
+    const calculator = window.BOG.Calculator;
+    calculator.open({
+      amount,
       bnpl: method === "bogbnpl",
-      onRequest: (selected, _success, close) => {
-        close();
+      onError: () => setLoanError("ბანკის კალკულატორი ახლა არ პასუხობს. სცადეთ თავიდან ან აირჩიეთ სხვა მეთოდი."),
+      onRequest: (selected) => {
+        // without this the bank's window stays over the page with its button loading forever
+        calculator.close();
         loanType.current!.value = selected.discount_code;
         loanMonth.current!.value = String(selected.month);
         form.requestSubmit();

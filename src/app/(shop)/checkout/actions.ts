@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { db, orderItems, orders, products, promoCodes } from "@/db";
-import { deliveryCost, isBogPayment, isDeliveryZone, isOnlinePayment, normalizePromo, paymentLabel, paymentMethods, PROMO_RE, promoDiscount, zoneLabel } from "@/lib/data";
+import { contactErrors, deliveryCost, isBogPayment, isDeliveryZone, isOnlinePayment, normalizePromo, paymentLabel, paymentMethods, PROMO_RE, promoDiscount, zoneLabel } from "@/lib/data";
 import { bogEnabled, createBogOrder } from "@/lib/bog";
 import { createCredoOrder, credoEnabled } from "@/lib/credo";
 import { sendOrderEmails } from "@/lib/order-emails";
@@ -58,7 +58,6 @@ class PromoGone extends Error {}
 /** Validates the order, recomputes prices from the database and stores it. */
 export async function placeOrder(_prev: OrderState, form: FormData): Promise<OrderState> {
   const get = (k: string) => String(form.get(k) ?? "").trim();
-  const fields: Record<string, string> = {};
   const values = Object.fromEntries(["name", "phone", "email", "address", "comment", "payment"].map((k) => [k, get(k)]));
 
   const name = get("name").slice(0, 120);
@@ -70,12 +69,8 @@ export async function placeOrder(_prev: OrderState, form: FormData): Promise<Ord
   const payment = get("payment");
   const promo = normalizePromo(get("promo"));
 
-  if (name.length < 2) fields.name = "მიუთითეთ სახელი და გვარი";
-  if (!/^(\+?995)?5\d{8}$/.test(phone)) fields.phone = "მიუთითეთ სწორი მობილურის ნომერი (5XX XXX XXX)";
+  const fields = contactErrors({ name, phone, zone: zoneRaw, email, address });
   const zone = isDeliveryZone(zoneRaw) ? zoneRaw : null;
-  if (!zone) fields.zone = "აირჩიეთ მიწოდების ზონა";
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fields.email = "ელ-ფოსტა არასწორია";
-  if (address.length < 5) fields.address = "მიუთითეთ მისამართი";
   const offline = (isBogPayment(payment) && !bogEnabled) || (payment === "credo" && !credoEnabled) || (payment === "installment" && !tbcEnabled) || (payment === "split" && !flittEnabled);
   if (!paymentMethods.some((m) => m.id === payment) || offline) fields.payment = "აირჩიეთ გადახდის მეთოდი";
 
